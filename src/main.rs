@@ -23,7 +23,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[clap(author, version, about, long_about = None)]
 struct CommandLineConf {
     /// TOML config file.
-    #[clap(short, long, value_name = "/path/to/config.conf", conflicts_with_all(&["description_url", "interval", "proxy", "name", "name_suffix"]))]
+    #[clap(short, long, value_name = "/path/to/config.conf", conflicts_with_all(&["description_url", "interval", "proxy", "name", "name_suffix", "media_port"]))]
     config: Option<PathBuf>,
 
     /// URL pointing to the remote DLNA server's root XML description.
@@ -66,6 +66,10 @@ struct CommandLineConf {
     #[clap(short = 's', long, value_name = "TEXT")]
     name_suffix: Option<String>,
 
+    /// Extra origin port to proxy (media served apart from the XML). Repeatable, requires --proxy.
+    #[clap(short = 'm', long, value_name = "PORT[:LOCAL_PORT]")]
+    media_port: Vec<String>,
+
     /// Verbosity level. The more v, the more verbose.
     #[clap(short, long, action=ArgAction::Count)]
     verbose: u8,
@@ -89,17 +93,30 @@ async fn main() -> Result<()> {
         url.set_ip_host(proxy_addr.ip()).unwrap();
         url.set_port(Some(proxy_addr.port())).unwrap();
 
+        // The description port first, then the extra media ports on the same hosts
+        let mut mappings = vec![(server_addr, proxy_addr)];
+        mappings.extend(config.media_ports.iter().map(|&(origin_port, local_port)| {
+            (
+                SocketAddr::new(server_addr.ip(), origin_port),
+                SocketAddr::new(proxy_addr.ip(), local_port),
+            )
+        }));
+
         let proxy = TCPProxy::new(
             config.proxy_timeout,
             config.stream_timeout,
-            server_addr,
-            proxy_addr,
+            &mappings,
             config.name_override,
         );
 
         trace!(target: "dlnaproxy", "server: {}", server_addr);
 
-        Some(proxy.start(server_addr, proxy_addr).await?)
+        let mut listeners = Vec::new();
+        for &(origin, local) in &mappings {
+            listeners.push(proxy.start(origin, local).await?);
+        }
+
+        Some(listeners)
     } else {
         None
     };
