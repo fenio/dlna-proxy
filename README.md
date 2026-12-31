@@ -217,6 +217,8 @@ verbose = 1
 # other than the one serving the XML. "PORT" or "ORIGIN_PORT:LOCAL_PORT".
 # Only applies when proxy is enabled
 #media_ports = ["9000", "9001:19001"]
+#media_ports = ["9000"]
+#media_ports = ["9001:19001"]
 ```
 
 ## Docker
