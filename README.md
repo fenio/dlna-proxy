@@ -89,6 +89,16 @@ dlna-proxy -u http://REMOTE_SERVER:8200/rootDesc.xml -p LOCAL_IP:8200 -vv
 
 This binds a local TCP proxy that forwards connections to the remote server. The proxy intercepts HTTP responses and **rewrites URLs on the fly**, replacing references to the remote server with the local proxy address. This ensures that DLNA clients receive URLs they can actually reach, even when the original server URLs in XML descriptions and other responses would be inaccessible from the client's network.
 
+### Servers with a separate media port
+
+Some servers serve the XML on one port and stream the media from another. By default only the description port is proxied, so clients can browse the content but may fail to play it. Add each extra port with `-m`:
+
+```bash
+dlna-proxy -u http://192.168.1.141:8998/dvb2ip.xml -p 192.168.1.50:8998 -m 8999
+```
+
+This is the case for DVB receivers running the dvb2ip app. The XML is served from port 8998, but the video comes from port 8999, for example `http://192.168.1.141:8999/stream=22.ts`. With the command above, clients get `http://192.168.1.50:8999/stream=22.ts` instead. Here `192.168.1.141` is the receiver and `192.168.1.50` is the machine running `dlna-proxy`; replace both with your own addresses.
+
 ### Change the announced name
 
 In proxy mode, you can change the name that clients display for the server (the `friendlyName` from its device description). This is handy when the same server is also known on another network, or you want to tell it apart:
@@ -129,6 +139,7 @@ Options:
   -i, --iface <IFACE>                  Network interface on which to broadcast (requires root or CAP_NET_RAW)
   -w, --wait [<SECONDS>]               Wait for remote server to become available at startup.
                                        Retries every SECONDS (default: 30)
+  -m, --media-port <PORT[:LOCAL_PORT]> Extra origin port to proxy, repeatable (requires --proxy)
       --connect-timeout <SECONDS>      HTTP connect timeout for fetching XML description (default: 2)
       --proxy-timeout <SECONDS>        TCP connect timeout for proxy connections to origin (default: 10)
       --stream-timeout <SECONDS>       TCP read/write timeout for active proxy streams (default: 300)
@@ -201,6 +212,11 @@ period = 895
 #   2 = Debug
 #   3+ = Trace
 verbose = 1
+
+# Extra origin ports to proxy, for servers that stream media from a port
+# other than the one serving the XML. "PORT" or "ORIGIN_PORT:LOCAL_PORT".
+# Only applies when proxy is enabled
+#media_ports = ["9000", "9001:19001"]
 ```
 
 ## Docker
