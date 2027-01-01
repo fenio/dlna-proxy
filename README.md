@@ -109,7 +109,7 @@ This binds a local TCP proxy that forwards connections to the remote server. The
 Some servers serve the XML on one port and stream the media from another. By default only the description port is proxied, so clients can browse the content but may fail to play it. Add each extra port with `-m`:
 
 ```bash
-dlna-proxy -u http://192.168.1.141:8998/dvb2ip.xml -p 192.168.1.50:8998 -m 8999
+dlna-proxy -u http://REMOTE_SERVER:8998/dvb2ip.xml -p LOCAL_IP:8998 -m 8999
 ```
 
 This is the case for DVB receivers running the dvb2ip app. The XML is served from port 8998, but the video comes from port 8999, for example `http://192.168.1.141:8999/stream=22.ts`. With the command above, clients get `http://192.168.1.50:8999/stream=22.ts` instead. Here `192.168.1.141` is the receiver and `192.168.1.50` is the machine running `dlna-proxy`; replace both with your own addresses.
