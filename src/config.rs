@@ -24,6 +24,7 @@ struct RawConfig {
     stream_timeout: Option<u64>,
     name: Option<String>,
     name_suffix: Option<String>,
+    media_ports: Option<Vec<String>>,
 }
 
 pub struct Config {
@@ -37,6 +38,8 @@ pub struct Config {
     pub proxy_timeout: time::Duration,
     pub stream_timeout: time::Duration,
     pub name_override: Option<NameOverride>,
+    /// Extra (origin port, local port) pairs to proxy.
+    pub media_ports: Vec<(u16, u16)>,
 }
 
 impl TryFrom<CommandLineConf> for Config {
@@ -66,6 +69,7 @@ fn get_config(args: CommandLineConf) -> Result<Config> {
         stream_timeout,
         name,
         name_suffix,
+        media_ports,
     ) = if let Some(config_file) = config_as_file {
         let raw_config: RawConfig =
             toml::from_str(&config_file).context("failed to parse config file.")?;
@@ -96,6 +100,7 @@ fn get_config(args: CommandLineConf) -> Result<Config> {
             raw_config.stream_timeout,
             raw_config.name,
             raw_config.name_suffix,
+            raw_config.media_ports.unwrap_or_default(),
         )
     } else {
         (
@@ -111,6 +116,7 @@ fn get_config(args: CommandLineConf) -> Result<Config> {
             args.stream_timeout,
             args.name,
             args.name_suffix,
+            args.media_port,
         )
     };
 
@@ -158,7 +164,17 @@ fn get_config(args: CommandLineConf) -> Result<Config> {
         }
     }
 
+    let media_ports = media_ports
+        .iter()
+        .map(|spec| parse_media_port(spec))
+        .collect::<Result<Vec<_>>>()?;
+
+    if !media_ports.is_empty() && proxy.is_none() {
+        return Err(anyhow!("'media_ports' requires proxy mode ('proxy' / -p)"));
+    }
+
     Ok(Config {
+        media_ports,
         description_url,
         proxy,
         period,
@@ -170,6 +186,20 @@ fn get_config(args: CommandLineConf) -> Result<Config> {
         stream_timeout,
         name_override,
     })
+}
+
+/// Parse "PORT" or "ORIGIN_PORT:LOCAL_PORT".
+fn parse_media_port(spec: &str) -> Result<(u16, u16)> {
+    let (origin, local) = spec.split_once(':').unwrap_or((spec, spec));
+    let parse = |s: &str| {
+        s.trim()
+            .parse::<u16>()
+            .ok()
+            .filter(|&p| p != 0)
+            .ok_or_else(|| anyhow!("Bad media port: '{}'", spec))
+    };
+
+    Ok((parse(origin)?, parse(local)?))
 }
 
 pub fn sockaddr_from_url(url: &Url) -> Result<SocketAddr> {

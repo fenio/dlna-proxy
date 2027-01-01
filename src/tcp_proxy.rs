@@ -36,14 +36,14 @@ pub struct TCPProxy {
 
 /// Rewrites text response bodies: origin URLs -> proxy URLs, plus optional friendlyName change.
 struct BodyRewriter {
-    origin_url_base: String,
-    proxy_url_base: String,
+    /// (origin URL base, proxy URL base) pairs, one per proxied port.
+    url_map: Vec<(String, String)>,
     name_override: Option<NameOverride>,
 }
 
 impl BodyRewriter {
     fn rewrite(&self, body: &str) -> String {
-        let body = body.replace(&self.origin_url_base, &self.proxy_url_base);
+        let body = replace_url_bases(body, &self.url_map);
 
         match &self.name_override {
             Some(name_override) => rewrite_friendly_name(&body, name_override),
@@ -52,30 +52,61 @@ impl BodyRewriter {
     }
 }
 
+/// Replace all origin URL bases in a single pass. A match followed by a digit is skipped,
+/// so that the mapping for port 80 does not corrupt URLs pointing to port 8000.
+fn replace_url_bases(body: &str, url_map: &[(String, String)]) -> String {
+    let mut result = String::with_capacity(body.len());
+    let mut rest = body;
+
+    while let Some(pos) = rest.find("http://") {
+        result.push_str(&rest[..pos]);
+        rest = &rest[pos..];
+
+        let found = url_map.iter().find(|(origin, _)| {
+            rest.strip_prefix(origin.as_str())
+                .is_some_and(|tail| !tail.starts_with(|c: char| c.is_ascii_digit()))
+        });
+
+        match found {
+            Some((origin, proxy)) => {
+                result.push_str(proxy);
+                rest = &rest[origin.len()..];
+            }
+            None => {
+                result.push_str("http://");
+                rest = &rest["http://".len()..];
+            }
+        }
+    }
+
+    result.push_str(rest);
+    result
+}
+
 impl TCPProxy {
     pub fn new(
         connect_timeout: Duration,
         stream_timeout: Duration,
-        origin_addr: SocketAddr,
-        proxy_addr: SocketAddr,
+        mappings: &[(SocketAddr, SocketAddr)],
         name_override: Option<NameOverride>,
     ) -> Self {
-        // Create URL bases for rewriting (e.g., "http://192.168.1.41:55555" -> "http://192.168.1.52:8100")
-        let origin_url_base = format!("http://{}:{}", origin_addr.ip(), origin_addr.port());
-        let proxy_url_base = format!("http://{}:{}", proxy_addr.ip(), proxy_addr.port());
+        // e.g. "http://192.168.1.41:55555" -> "http://192.168.1.52:8100"
+        let url_map = mappings
+            .iter()
+            .map(|(origin, proxy)| (format!("http://{}", origin), format!("http://{}", proxy)))
+            .collect();
 
         TCPProxy {
             connect_timeout,
             stream_timeout,
             rewriter: Arc::new(BodyRewriter {
-                origin_url_base,
-                proxy_url_base,
+                url_map,
                 name_override,
             }),
         }
     }
 
-    pub async fn start(self, to: SocketAddr, from: SocketAddr) -> io::Result<JoinHandle<()>> {
+    pub async fn start(&self, to: SocketAddr, from: SocketAddr) -> io::Result<JoinHandle<()>> {
         let listener = TcpListener::bind(from).await.map_err(|e| {
             error!(target: "dlnaproxy", "Failed to bind TCP proxy to {}: {}", from, e);
             e
@@ -85,7 +116,7 @@ impl TCPProxy {
 
         let connect_timeout = self.connect_timeout;
         let stream_timeout = self.stream_timeout;
-        let rewriter = self.rewriter;
+        let rewriter = self.rewriter.clone();
 
         Ok(tokio::spawn(async move {
             listen_loop(
@@ -1024,14 +1055,30 @@ mod tests {
     #[test]
     fn test_body_rewriter_urls_and_name() {
         let rewriter = BodyRewriter {
-            origin_url_base: "http://192.168.1.41:55555".into(),
-            proxy_url_base: "http://192.168.1.52:8100".into(),
+            url_map: vec![(
+                "http://192.168.1.41:55555".into(),
+                "http://192.168.1.52:8100".into(),
+            )],
             name_override: Some(NameOverride::Suffix("(DadHouse)".into())),
         };
         let body = "<URLBase>http://192.168.1.41:55555/</URLBase><friendlyName>hub</friendlyName>";
         assert_eq!(
             rewriter.rewrite(body),
             "<URLBase>http://192.168.1.52:8100/</URLBase><friendlyName>hub (DadHouse)</friendlyName>"
+        );
+    }
+
+    #[test]
+    fn test_replace_several_ports_without_prefix_clash() {
+        let map = vec![
+            ("http://10.0.0.1:80".to_string(), "http://192.168.1.2:8100".to_string()),
+            ("http://10.0.0.1:8000".to_string(), "http://192.168.1.2:9000".to_string()),
+        ];
+        let body = "http://10.0.0.1:80/a http://10.0.0.1:8000/b http://10.0.0.1:801/c";
+
+        assert_eq!(
+            replace_url_bases(body, &map),
+            "http://192.168.1.2:8100/a http://192.168.1.2:9000/b http://10.0.0.1:801/c"
         );
     }
 }

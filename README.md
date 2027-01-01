@@ -79,6 +79,21 @@ cargo build --release
 dlna-proxy -u http://192.168.1.100:8200/rootDesc.xml -vv
 ```
 
+### Example description URLs for various servers
+
+Different DLNA/UPnP servers expose their root XML description at different paths and ports. Below are known working examples:
+
+| Server / Device | Example Description URL | Notes |
+| :--- | :--- | :--- |
+| **MiniDLNA** | `http://192.168.1.100:8200/rootDesc.xml` | Default port is `8200` |
+| **xupnpd v1** | `http://192.168.1.1:4044/dev.xml` | Commonly used on routers |
+| **VBox XTi 3452** (and other `34xx` models) | `http://192.168.1.4:55555/DeviceDescription.xml` | Network TV tuner |
+| **WD TV Live Hub** (integrated Twonky v5.1.9) | `http://192.168.1.2:9000/DeviceDescription.xml` | Requires delay elimination |
+| **DVB receivers with `dvb2ip`** (e.g., World Vision 625A LAN, Selenga 980HD, GX6701/6702 based) | `http://192.168.1.14:8998/dvb2ip.xml` | Usually requires `-m 8999` for media streaming |
+| **Synology Media Server** (DSM 7.1 / 7.4) | `http://192.168.1.24:50001/desc/device.xml` | Default port is `50001` |
+| **Emby Server** | `http://192.168.1.99:8096/dlna/<ServerId>/description.xml` | Find `<ServerId>` on Linux via: `grep ServerId /var/lib/emby/logs/embyserver.txt` |
+
+
 ### With TCP proxy
 
 If the remote DLNA server is not directly accessible from clients on your LAN, use the proxy option:
@@ -88,6 +103,16 @@ dlna-proxy -u http://REMOTE_SERVER:8200/rootDesc.xml -p LOCAL_IP:8200 -vv
 ```
 
 This binds a local TCP proxy that forwards connections to the remote server. The proxy intercepts HTTP responses and **rewrites URLs on the fly**, replacing references to the remote server with the local proxy address. This ensures that DLNA clients receive URLs they can actually reach, even when the original server URLs in XML descriptions and other responses would be inaccessible from the client's network.
+
+### Servers with a separate media port
+
+Some servers serve the XML on one port and stream the media from another. By default only the description port is proxied, so clients can browse the content but may fail to play it. Add each extra port with `-m`:
+
+```bash
+dlna-proxy -u http://REMOTE_SERVER:8998/dvb2ip.xml -p LOCAL_IP:8998 -m 8999
+```
+
+This is the case for DVB receivers running the dvb2ip app. The XML is served from port 8998, but the video comes from port 8999, for example `http://192.168.1.141:8999/stream=22.ts`. With the command above, clients get `http://192.168.1.50:8999/stream=22.ts` instead. Here `192.168.1.141` is the receiver and `192.168.2.50` is the machine running `dlna-proxy`; replace both with your own addresses.
 
 ### Change the announced name
 
@@ -129,6 +154,7 @@ Options:
   -i, --iface <IFACE>                  Network interface on which to broadcast (requires root or CAP_NET_RAW)
   -w, --wait [<SECONDS>]               Wait for remote server to become available at startup.
                                        Retries every SECONDS (default: 30)
+  -m, --media-port <PORT[:LOCAL_PORT]> Extra origin port to proxy, repeatable (requires --proxy)
       --connect-timeout <SECONDS>      HTTP connect timeout for fetching XML description (default: 2)
       --proxy-timeout <SECONDS>        TCP connect timeout for proxy connections to origin (default: 10)
       --stream-timeout <SECONDS>       TCP read/write timeout for active proxy streams (default: 300)
@@ -201,6 +227,13 @@ period = 895
 #   2 = Debug
 #   3+ = Trace
 verbose = 1
+
+# Extra origin ports to proxy, for servers that stream media from a port
+# other than the one serving the XML. "PORT" or "ORIGIN_PORT:LOCAL_PORT".
+# Only applies when proxy is enabled
+#media_ports = ["8999", "9001:19001"]
+#media_ports = ["8999"]
+#media_ports = ["9001:19001"]
 ```
 
 ## Docker

@@ -54,3 +54,8 @@ period = 895
 #   2 = Debug
 #   3+ = Trace
 verbose = 1
+
+# Extra origin ports to proxy, for servers that stream media from a port
+# other than the one serving the XML. "PORT" or "ORIGIN_PORT:LOCAL_PORT".
+# Only applies when proxy is enabled
+#media_ports = ["9000", "9001:19001"]
