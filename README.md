@@ -85,7 +85,7 @@ Different DLNA/UPnP servers expose their root XML description at different paths
 
 | Server / Device | Example Description URL | Notes |
 | :--- | :--- | :--- |
-| **MiniDLNA / ReadyMedia** | `http://192.168.1` | Default port is `8200` |
+| **MiniDLNA / ReadyMedia** | `http://192.168.1.100:8200/rootDesc.xml` | Default port is `8200` |
 | **xupnpd v1** | `http://192.168.1.1:4044/dev.xml` | Commonly used on routers |
 | **VBox XTi 3452** (and other `34xx` models) | `http://192.168.1.4:55555/DeviceDescription.xml` | Network TV tuner |
 | **WD TV Live Hub** (integrated Twonky v5.1.9) | `http://192.168.1.2:9000/DeviceDescription.xml` | Requires delay elimination |
