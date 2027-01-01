@@ -79,6 +79,21 @@ cargo build --release
 dlna-proxy -u http://192.168.1.100:8200/rootDesc.xml -vv
 ```
 
+### Example description URLs for various servers
+
+Different DLNA/UPnP servers expose their root XML description at different paths and ports. Below are known working examples:
+
+| Server / Device | Example Description URL | Notes |
+| :--- | :--- | :--- |
+| **MiniDLNA / ReadyMedia** | `http://192.168.1` | Default port is `8200` |
+| **xupnpd v1** | `http://192.168.1.1:4044/dev.xml` | Commonly used on routers |
+| **VBox XTi 3452** (and other `34xx` models) | `http://192.168.1.4:55555/DeviceDescription.xml` | Network TV tuner |
+| **WD TV Live Hub** (integrated Twonky v5.1.9) | `http://192.168.1.2:9000/DeviceDescription.xml` | Requires delay elimination |
+| **DVB receivers with `dvb2ip`** (e.g., World Vision 625A LAN, Selenga 980HD, GX6701/6702 based) | `http://192.168.1.14:8998/dvb2ip.xml` | Usually requires `-m 8999` for media streaming |
+| **Synology Media Server** (DSM 7.1 / 7.4) | `http://192.168.1.24:50001/desc/device.xml` | Default port is `50001` |
+| **Emby Server** | `http://192.168.1.99:8096/dlna/<ServerId>/description.xml` | Find `<ServerId>` on Linux via: `grep ServerId /var/lib/emby/logs/embyserver.txt` |
+
+
 ### With TCP proxy
 
 If the remote DLNA server is not directly accessible from clients on your LAN, use the proxy option:
